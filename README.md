@@ -2,6 +2,17 @@
 
 A local-first web app to browse 70Mai dashcam footage with a date picker, real-time timeline, and synced front/rear playback.
 
+## Screenshots
+
+### Folder Setup
+![Select folder prompt](<Screenshot/Select folder.png>)
+
+### Main View
+![Main app view](<Screenshot/App view.png>)
+
+### Calendar Date Picker
+![Calendar popup](<Screenshot/Calendar.png>)
+
 ## Features
 
 - Date navigation with calendar highlighting for days that have footage

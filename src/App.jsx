@@ -64,7 +64,7 @@ export default function App() {
     <div className="h-[100dvh] bg-gray-950 text-white flex flex-col overflow-hidden">
 
       {/* Top section — flex column capped at 4/5 viewport; video shrinks to fit */}
-      <div className="relative z-10 shrink min-h-0 max-h-[80dvh] flex flex-col overflow-hidden">
+      <div className="relative z-10 shrink min-h-0 max-h-[80dvh] flex flex-col overflow-visible">
 
         {/* ① Video player — explicit stable height, shrinks on tiny screens */}
         <div className="h-[45dvh] shrink overflow-hidden">

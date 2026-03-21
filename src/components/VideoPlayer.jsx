@@ -4,7 +4,10 @@ import { findClipAtTime, toVideoTime, toRealSec, getNextClip } from '../hooks/us
 function VideoPanel({ label, children }) {
   return (
     <div className="flex-1 min-w-0 min-h-0 flex flex-col">
-      <p className="text-sm sm:text-base font-bold text-gray-300 mb-1 font-mono tracking-wide px-1 flex-none">
+      <p
+        className="text-2xl sm:text-3xl font-black tracking-widest mb-1 px-1 flex-none"
+        style={{ fontFamily: "'Orbitron', sans-serif", color: '#a78bfa' }}
+      >
         {label}
       </p>
       {/* flex-1 min-h-0 lets the video box shrink with the container */}

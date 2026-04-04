@@ -29,7 +29,7 @@ export default function ClipList({ clips, currentRealSec, onSeek }) {
 
   if (!frontClips.length) {
     return (
-      <div className="min-h-[20dvh] flex items-center justify-center text-gray-600 text-sm border-t border-gray-800">
+      <div className="h-full flex items-center justify-center text-gray-600 text-sm">
         No clips for this day
       </div>
     );

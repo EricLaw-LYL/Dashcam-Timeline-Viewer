@@ -1,4 +1,4 @@
-import { useRef, useEffect } from 'react';
+import { useRef, useEffect, useCallback } from 'react';
 import { findClipAtTime, toVideoTime, toRealSec, getNextClip } from '../hooks/useVideoSync';
 
 function VideoPanel({ label, children }) {
@@ -40,6 +40,12 @@ export default function VideoPlayer({
   const backRef = useRef(null);
   const lastReportedSec = useRef(currentRealSec);
 
+  // Refs kept in sync so event handlers never close over stale values
+  const playingRef = useRef(playing);
+  const activeBackClipRef = useRef(null);
+  const frontReadyRef = useRef(false);
+  const backReadyRef = useRef(false);
+
   const frontClips = clips.filter((c) => c.cam === 'F');
   const backClips = clips.filter((c) => c.cam === 'B');
 
@@ -47,7 +53,23 @@ export default function VideoPlayer({
   const backClip = findClipAtTime(backClips, 'B', currentRealSec);
   const activeBackClip = frontClip?.isLapse ? null : backClip;
 
-  // Seek when currentRealSec changes externally
+  useEffect(() => { playingRef.current = playing; }, [playing]);
+  useEffect(() => { activeBackClipRef.current = activeBackClip; }, [activeBackClip]);
+
+  // Reset ready flags whenever a clip changes so we wait for both to reload
+  useEffect(() => { frontReadyRef.current = false; }, [frontClip?.filename]);
+  useEffect(() => { backReadyRef.current = false; }, [activeBackClip?.filename]);
+
+  // Play both videos only when all required videos are ready
+  const attemptSyncPlay = useCallback(() => {
+    if (!playingRef.current) return;
+    if (!frontReadyRef.current) return;
+    if (activeBackClipRef.current && !backReadyRef.current) return;
+    frontRef.current?.play().catch(() => {});
+    if (activeBackClipRef.current) backRef.current?.play().catch(() => {});
+  }, []);
+
+  // Seek when currentRealSec changes externally (within same clip)
   useEffect(() => {
     const vid = frontRef.current;
     if (!vid || !frontClip) return;
@@ -70,15 +92,12 @@ export default function VideoPlayer({
 
   useEffect(() => {
     if (playing) {
-      frontRef.current?.play().catch(() => {});
-      if (activeBackClip) {
-        backRef.current?.play().catch(() => {});
-      }
+      attemptSyncPlay();
     } else {
       frontRef.current?.pause();
       backRef.current?.pause();
     }
-  }, [playing, activeBackClip]);
+  }, [playing, activeBackClip, attemptSyncPlay]);
 
   useEffect(() => {
     if (frontRef.current) frontRef.current.muted = muted;
@@ -101,7 +120,8 @@ export default function VideoPlayer({
     vid.volume = volume;
     vid.muted = muted;
     vid.playbackRate = speed;
-    if (playing) vid.play().catch(() => {});
+    frontReadyRef.current = true;
+    attemptSyncPlay();
   };
 
   const handleBackLoaded = () => {
@@ -110,7 +130,8 @@ export default function VideoPlayer({
     vid.currentTime = toVideoTime(activeBackClip, currentRealSec);
     vid.muted = true;
     vid.playbackRate = speed;
-    if (playing) vid.play().catch(() => {});
+    backReadyRef.current = true;
+    attemptSyncPlay();
   };
 
   const handleFrontTimeUpdate = () => {
@@ -164,3 +185,4 @@ export default function VideoPlayer({
     </div>
   );
 }
+

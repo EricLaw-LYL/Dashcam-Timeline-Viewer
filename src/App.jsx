@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import FolderPrompt from './components/FolderPrompt';
 import DateNavigator from './components/DateNavigator';
 import Timeline from './components/Timeline';
@@ -7,21 +7,31 @@ import Controls from './components/Controls';
 import SpeedDistribution from './components/SpeedDistribution';
 import RouteMap from './components/RouteMap';
 import ClipList from './components/ClipList';
+import TripStats from './components/TripStats';
 
-const TIMEZONES = [
-  'America/Toronto',
-  'America/New_York',
-  'America/Chicago',
-  'America/Denver',
-  'America/Los_Angeles',
-  'America/Vancouver',
-  'Europe/London',
-  'Europe/Paris',
-  'Europe/Berlin',
-  'Asia/Tokyo',
-  'Asia/Shanghai',
-  'Australia/Sydney',
-];
+// UTC offsets from -12 to +14; Etc/GMT signs are inverted from display convention
+const UTC_OFFSETS = Array.from({ length: 27 }, (_, i) => {
+  const offset = i - 12; // -12 to +14
+  const label = offset === 0 ? 'UTC+0' : offset > 0 ? `UTC+${offset}` : `UTC${offset}`;
+  const iana = offset === 0 ? 'Etc/GMT' : offset > 0 ? `Etc/GMT-${offset}` : `Etc/GMT+${Math.abs(offset)}`;
+  return { label, iana };
+});
+
+const detectSystemTimezone = () => {
+  const offsetMin = -new Date().getTimezoneOffset(); // minutes east of UTC
+  const offsetHr = Math.round(offsetMin / 60);
+  if (offsetHr === 0) return 'Etc/GMT';
+  if (offsetHr > 0) return `Etc/GMT-${offsetHr}`;
+  return `Etc/GMT+${Math.abs(offsetHr)}`;
+};
+
+const DEMO_SPEED_CAP = 100; // km/h
+
+function capSpeed(points) {
+  return points.map((p) =>
+    p.speed_kmh > DEMO_SPEED_CAP ? { ...p, speed_kmh: DEMO_SPEED_CAP } : p
+  );
+}
 
 export default function App() {
   const [folderPath, setFolderPath] = useState(null);
@@ -29,23 +39,29 @@ export default function App() {
   const [selectedDate, setSelectedDate] = useState(null);
   const [clips, setClips] = useState([]);
   const [gpsData, setGpsData] = useState([]);
+  const [allGpsData, setAllGpsData] = useState([]);
   const [currentRealSec, setCurrentRealSec] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [muted, setMuted] = useState(false);
   const [volume, setVolume] = useState(1);
   const [speed, setSpeed] = useState(1);
-  const [timezone, setTimezone] = useState('America/Toronto');
-  const [tzOpen, setTzOpen] = useState(false);
-  const tzRef = useRef(null);
+  const [timezone, setTimezone] = useState(detectSystemTimezone);
+  const [demoMode, setDemoMode] = useState(false);
 
+  // Console API: setDemoMode(true/false)
   useEffect(() => {
-    if (!tzOpen) return;
-    const handler = (e) => {
-      if (tzRef.current && !tzRef.current.contains(e.target)) setTzOpen(false);
-    };
-    document.addEventListener('mousedown', handler);
-    return () => document.removeEventListener('mousedown', handler);
-  }, [tzOpen]);
+    window.setDemoMode = (val) => setDemoMode(!!val);
+    return () => { delete window.setDemoMode; };
+  }, []);
+
+  const displayGpsData = useMemo(
+    () => (demoMode ? capSpeed(gpsData) : gpsData),
+    [demoMode, gpsData]
+  );
+  const displayAllGpsData = useMemo(
+    () => (demoMode ? capSpeed(allGpsData) : allGpsData),
+    [demoMode, allGpsData]
+  );
 
   const handleFolderSet = async (path) => {
     const res = await fetch('/api/config', {
@@ -66,6 +82,10 @@ export default function App() {
         setDates(d);
         if (d.length) setSelectedDate(d[d.length - 1]);
       });
+    fetch('/api/gps-all')
+      .then((r) => r.json())
+      .then(setAllGpsData)
+      .catch(() => setAllGpsData([]));
   }, [folderPath]);
 
   useEffect(() => {
@@ -110,28 +130,53 @@ export default function App() {
               onDateChange={setSelectedDate}
             />
           </div>
-          {/* Timezone picker */}
-          <div className="relative flex-shrink-0" ref={tzRef}>
-            <button
-              onClick={() => setTzOpen((o) => !o)}
-              className="text-[10px] font-mono text-gray-400 hover:text-white px-2 py-1 rounded bg-gray-800 hover:bg-gray-700 transition-colors whitespace-nowrap"
-            >
-              🌐 {timezone.split('/')[1] ?? timezone}
-            </button>
-            {tzOpen && (
-              <div className="absolute right-0 top-full mt-1 z-50 bg-gray-900 border border-gray-700 rounded shadow-xl overflow-hidden">
-                {TIMEZONES.map((tz) => (
-                  <button
-                    key={tz}
-                    onClick={() => { setTimezone(tz); setTzOpen(false); }}
-                    className={`block w-full text-left px-3 py-1.5 text-xs font-mono hover:bg-gray-700 whitespace-nowrap ${tz === timezone ? 'text-purple-400' : 'text-gray-300'}`}
-                  >
-                    {tz}
-                  </button>
-                ))}
+          {/* Timezone stepper */}
+          {(() => {
+            const idx = UTC_OFFSETS.findIndex((o) => o.iana === timezone);
+            const label = UTC_OFFSETS[idx]?.label ?? timezone;
+            const step = (dir) => {
+              const next = Math.max(0, Math.min(UTC_OFFSETS.length - 1, idx + dir));
+              setTimezone(UTC_OFFSETS[next].iana);
+            };
+            const handleInput = (e) => {
+              const raw = e.target.value.trim();
+              const match = raw.match(/^UTC([+-]\d+)$|^UTC\+?0$/i);
+              if (!match) return;
+              const parsed = parseInt(raw.replace(/^UTC\+?/i, '') || '0', 10);
+              const found = UTC_OFFSETS.find((o) => {
+                const off = o.iana === 'Etc/GMT' ? 0 : parseInt(o.iana.replace('Etc/GMT', ''), 10) * -1;
+                return off === parsed;
+              });
+              if (found) setTimezone(found.iana);
+            };
+            return (
+              <div className="flex items-center gap-0.5 bg-gray-800 rounded px-1 py-0.5">
+                <span className="text-[10px] text-gray-500 font-mono mr-0.5">🌐</span>
+                <button
+                  onClick={() => step(-1)}
+                  disabled={idx <= 0}
+                  className="text-gray-400 hover:text-white disabled:opacity-30 px-1 text-sm leading-none"
+                >−</button>
+                <input
+                  type="text"
+                  value={label}
+                  onChange={handleInput}
+                  className="w-14 text-center text-[10px] font-mono text-gray-200 bg-transparent outline-none"
+                />
+                <button
+                  onClick={() => step(1)}
+                  disabled={idx >= UTC_OFFSETS.length - 1}
+                  className="text-gray-400 hover:text-white disabled:opacity-30 px-1 text-sm leading-none"
+                >+</button>
               </div>
-            )}
-          </div>
+            );
+          })()}
+          {/* Demo mode badge */}
+          {demoMode && (
+            <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-red-600 text-white tracking-widest flex-shrink-0">
+              DEMO
+            </span>
+          )}
         </div>
 
         {/* ② Video player — explicit stable height, shrinks on tiny screens */}
@@ -174,7 +219,7 @@ export default function App() {
 
       </div>
 
-      {/* ⑤ Bottom panel — Clip List | Speed Distribution | Route Map */}
+      {/* ⑤ Bottom panel — Clip List | Speed Distribution | Trip Stats | Route Map */}
       <div className="relative z-0 flex-1 min-h-[20dvh] flex flex-col sm:flex-row overflow-hidden border-t border-gray-800">
         <div className="h-40 sm:h-auto sm:w-[22%] border-b sm:border-b-0 sm:border-r border-gray-800 flex-shrink-0 overflow-hidden">
           <ClipList
@@ -187,11 +232,14 @@ export default function App() {
           />
         </div>
         <div className="h-40 sm:h-auto sm:w-[28%] border-b sm:border-b-0 sm:border-r border-gray-800 flex-shrink-0">
-          <SpeedDistribution gpsData={gpsData} />
+          <SpeedDistribution gpsData={displayGpsData} allGpsData={displayAllGpsData} />
+        </div>
+        <div className="h-40 sm:h-auto sm:w-[14%] border-b sm:border-b-0 sm:border-r border-gray-800 flex-shrink-0">
+          <TripStats gpsData={displayGpsData} allGpsData={displayAllGpsData} />
         </div>
         <div className="flex-1 min-h-0">
           <RouteMap
-            gpsData={gpsData}
+            gpsData={displayGpsData}
             currentRealSec={currentRealSec}
             clips={clips}
             timezone={timezone}

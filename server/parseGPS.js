@@ -8,17 +8,8 @@ const COLUMNS = [
   'filename', 'flag1', 'flag2', 'flag3',
 ];
 
-/**
- * Parse all GPSData*.txt files in folderPath root.
- * Returns an array of GPS points for the given date (YYYYMMDD),
- * filtered to valid fixes (status='A') only.
- *
- * Each point: { timestamp, lat, lng, bearing_deg, speed_kmh, filename }
- */
-export function parseGPS(folderPath, date) {
+function readGPSFiles(folderPath) {
   if (!existsSync(folderPath)) return [];
-
-  // Glob all GPSData*.txt files in the SD card root
   let gpsFiles;
   try {
     gpsFiles = readdirSync(folderPath)
@@ -27,11 +18,11 @@ export function parseGPS(folderPath, date) {
   } catch {
     return [];
   }
+  return gpsFiles;
+}
 
-  if (!gpsFiles.length) return [];
-
+function parseRows(gpsFiles, datePredicate) {
   const points = [];
-
   for (const filePath of gpsFiles) {
     let lines;
     try {
@@ -39,44 +30,45 @@ export function parseGPS(folderPath, date) {
     } catch {
       continue;
     }
-
     for (const raw of lines) {
       const line = raw.trim();
       if (!line || line.startsWith('$')) continue;
-
       const parts = line.split(',');
       if (parts.length !== COLUMNS.length) continue;
-
       const row = {};
-      for (let i = 0; i < COLUMNS.length; i++) {
-        row[COLUMNS[i]] = parts[i].trim();
-      }
-
-      // Must be a valid GPS fix
+      for (let i = 0; i < COLUMNS.length; i++) row[COLUMNS[i]] = parts[i].trim();
       if (row.status !== 'A') continue;
-
-      // Filter by date using the filename field (e.g. NO20260307-223845-000172F.mp4)
-      // Date is at positions 2–9 (after the 2-char type code)
-      const fileDate = row.filename.slice(2, 10);
-      if (fileDate !== date) continue;
+      if (datePredicate && !datePredicate(row.filename.slice(2, 10))) continue;
 
       const timestamp = parseInt(row.timestamp, 10);
       const lat = parseFloat(row.lat);
       const lng = parseFloat(row.lng);
       const bearing_deg = parseFloat(row.bearing_centideg) / 100;
       const speed_kmh = (parseFloat(row.speed_cm_s) / 100) * 3.6;
-
-      if (
-        isNaN(timestamp) || isNaN(lat) || isNaN(lng) ||
-        isNaN(bearing_deg) || isNaN(speed_kmh)
-      ) continue;
-
+      if (isNaN(timestamp) || isNaN(lat) || isNaN(lng) || isNaN(bearing_deg) || isNaN(speed_kmh)) continue;
       points.push({ timestamp, lat, lng, bearing_deg, speed_kmh, filename: row.filename });
     }
   }
-
-  // Sort by timestamp ascending
   points.sort((a, b) => a.timestamp - b.timestamp);
-
   return points;
+}
+
+/**
+ * Parse GPS points for a specific date (YYYYMMDD).
+ * Each point: { timestamp, lat, lng, bearing_deg, speed_kmh, filename }
+ */
+export function parseGPS(folderPath, date) {
+  const files = readGPSFiles(folderPath);
+  if (!files.length) return [];
+  return parseRows(files, (fileDate) => fileDate === date);
+}
+
+/**
+ * Parse all GPS points across every date.
+ * Each point: { timestamp, lat, lng, bearing_deg, speed_kmh, filename }
+ */
+export function parseAllGPS(folderPath) {
+  const files = readGPSFiles(folderPath);
+  if (!files.length) return [];
+  return parseRows(files, null);
 }

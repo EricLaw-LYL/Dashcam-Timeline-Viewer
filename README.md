@@ -1,6 +1,6 @@
 # Dashcam Timeline Viewer
 
-A local-first web app to browse 70Mai dashcam footage with a date picker, real-time timeline, and synced front/rear playback.
+A local-first web app to browse 70Mai dashcam footage with a date picker, real-time timeline, GPS route map, speed analytics, and synced front/rear playback.
 
 ## Screenshots
 
@@ -17,15 +17,21 @@ A local-first web app to browse 70Mai dashcam footage with a date picker, real-t
 
 - Date navigation with calendar highlighting for days that have footage
 - Color-coded timeline by recording type: Normal, Event, Parking, Lapse
-- Synchronized Front + Rear playback
+- Synchronized Front + Rear playback (both videos start together after loading)
 - Lapse-aware timeline scaling (30x real-time expansion)
 - Clip list with thumbnails, timestamps, and click-to-seek
+- GPS route map with speed-gradient polyline and interactive hover tooltip
+- Speed distribution histogram — compare today vs. all-time
+- Trip stats — distance, average speed, and max speed for today and all-time
+- UTC timezone selector with +/− stepper (auto-detects system timezone on load)
 - Works on laptop and phone (same Wi-Fi network)
 
 ## Tech Stack
 
 - Frontend: React + Vite
 - Styling: Tailwind CSS
+- Charts: Recharts
+- Map: Leaflet
 - Backend: Express (Node.js)
 - Utilities: `react-day-picker`, `date-fns`
 - Media tooling: `ffmpeg`, `ffprobe`
@@ -97,8 +103,16 @@ Example: a 1-minute lapse clip starting at `18:00` appears on timeline as `18:00
 - `POST /api/config` - set footage folder
 - `GET /api/dates` - list dates that contain clips
 - `GET /api/videos/:date` - list clips for a date (includes `videoUrl` and `thumbnailUrl`)
+- `GET /api/gps/:date` - GPS points for a specific date
+- `GET /api/gps-all` - GPS points across all dates
 - `GET /api/video?p=...` - range-aware MP4 streaming
 - `GET /api/thumbnail?p=...&t=3` - generate thumbnail JPEG
+
+## Compatibility
+
+This app was built and tested against the **70Mai A800S** (2-channel: front + rear). The folder layout and GPS format are specific to that model.
+
+It may work with other 70Mai models or dashcams from other brands, but you might need to adjust the expected folder structure or filename parsing in `server/scanVideos.js`. 3-channel models (front, interior, rear) would also need changes to the video player layout.
 
 ## Dashcam Folder Structure
 
@@ -115,15 +129,10 @@ Example: a 1-minute lapse clip starting at `18:00` appears on timeline as `18:00
 │   └── Back/     # PA...B.mp4
 ├── Lapse/
 │   └── Front/    # LA...F.mp4 (front-only timelapse)
+├── GPSData*.txt  # GPS track files (parsed for route & speed data)
 └── Photo/
     └── Front/
 ```
-
-## Roadmap (Phase 2)
-
-- Extract speed and GPS (lat/lng) from burned-in overlay text
-- Render route map with speed gradient
-- Search/filter clips by location
 
 ## Contributing
 

@@ -1,4 +1,5 @@
 import { useRef, useState, useCallback, useEffect } from 'react';
+import { toVideoTime } from '../hooks/useVideoSync';
 
 const TYPE_COLORS = {
   NO: '#3b82f6',
@@ -27,6 +28,36 @@ function getRange(clips) {
   const start = Math.max(0, Math.min(...front.map((c) => c.startSecond)) - 600);
   const end = Math.min(86400, Math.max(...front.map((c) => c.endSecond)) + 600);
   return { start, end };
+}
+
+function TimelinePreview({ clip, sec }) {
+  const videoRef = useRef(null);
+  const loadedFilename = useRef(null);
+
+  useEffect(() => {
+    const vid = videoRef.current;
+    if (!vid || !clip) return;
+    const targetTime = toVideoTime(clip, sec);
+    if (loadedFilename.current !== clip.filename) {
+      loadedFilename.current = clip.filename;
+      vid.src = clip.videoUrl;
+      const seek = () => { vid.currentTime = targetTime; };
+      vid.addEventListener('loadedmetadata', seek, { once: true });
+    } else {
+      vid.currentTime = targetTime;
+    }
+  }, [clip, sec]);
+
+  if (!clip) return null;
+  return (
+    <video
+      ref={videoRef}
+      className="w-40 h-[90px] object-contain bg-black rounded-t"
+      muted
+      playsInline
+      preload="auto"
+    />
+  );
 }
 
 export default function Timeline({ clips, currentRealSec, onSeek }) {
@@ -163,16 +194,19 @@ export default function Timeline({ clips, currentRealSec, onSeek }) {
         {/* Hover tooltip */}
         {hover && (
           <div
-            className="absolute -top-9 z-30 pointer-events-none"
+            className="absolute z-30 pointer-events-none flex flex-col items-center"
             style={{
-              left: `clamp(24px, ${hover.pct}%, calc(100% - 24px))`,
+              left: `clamp(80px, ${hover.pct}%, calc(100% - 80px))`,
               transform: 'translateX(-50%)',
+              bottom: hover.clip ? 'calc(100% + 6px)' : 'calc(100% + 4px)',
             }}
           >
+            {hover.clip && <TimelinePreview clip={hover.clip} sec={hover.sec} />}
             <div
               className="text-xs text-white px-2 py-1 rounded shadow-lg whitespace-nowrap font-mono"
               style={{
                 backgroundColor: hover.clip ? TYPE_COLORS[hover.clip.typeCode] : '#374151',
+                borderRadius: hover.clip ? '0 0 4px 4px' : '4px',
               }}
             >
               {formatHMS(hover.sec)}

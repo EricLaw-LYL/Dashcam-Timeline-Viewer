@@ -4,7 +4,7 @@ import path from 'path';
 import fs from 'fs';
 import { execSync } from 'child_process';
 import { scanFolder, getUniqueDates, getClipsForDate, enrichDurations } from './scanVideos.js';
-import { parseGPS } from './parseGPS.js';
+import { parseGPS, parseAllGPS } from './parseGPS.js';
 
 const app = express();
 const PORT = 3001;
@@ -61,6 +61,11 @@ app.get('/api/gps/:date', (req, res) => {
   if (!folderPath) return res.status(400).json({ error: 'No folder configured' });
   const points = parseGPS(folderPath, req.params.date);
   res.json(points);
+});
+
+app.get('/api/gps-all', (_req, res) => {
+  if (!folderPath) return res.status(400).json({ error: 'No folder configured' });
+  res.json(parseAllGPS(folderPath));
 });
 
 // ── Video streaming (range-request aware) ────────────────────────────────────

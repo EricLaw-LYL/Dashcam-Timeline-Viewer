@@ -2,6 +2,10 @@
 
 A local-first web app to browse 70Mai dashcam footage with a date picker, real-time timeline, GPS route map, speed analytics, and synced front/rear playback.
 
+## Demo
+
+[![Dashcam Timeline Viewer Demo](https://img.youtube.com/vi/xC1PG2rTfbc/maxresdefault.jpg)](https://www.youtube.com/watch?v=xC1PG2rTfbc)
+
 ## Screenshots
 
 ### Folder Setup

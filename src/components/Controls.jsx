@@ -10,7 +10,7 @@ export default function Controls({
   onVolume,
   onSpeed,
 }) {
-  const speeds = [0.1, 0.25, 0.5, 1, 2, 4];
+  const speeds = [0.1, 0.25, 0.5, 0.75, 1, 1.25, 2, 4];
   const displayVolume = muted ? 0 : volume;
 
   const volumeIcon = displayVolume === 0 ? '🔇' : displayVolume < 0.5 ? '🔉' : '🔊';

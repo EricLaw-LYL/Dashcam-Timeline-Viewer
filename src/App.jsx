@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import FolderPrompt from './components/FolderPrompt';
 import DateNavigator from './components/DateNavigator';
 import Timeline from './components/Timeline';
@@ -47,6 +47,30 @@ export default function App() {
   const [speed, setSpeed] = useState(1);
   const [timezone, setTimezone] = useState(detectSystemTimezone);
   const [demoMode, setDemoMode] = useState(false);
+  const [topHeightVh, setTopHeightVh] = useState(58);
+  const isDragging = useRef(false);
+
+  const handleDividerMouseDown = (e) => {
+    e.preventDefault();
+    isDragging.current = true;
+    const onMove = (ev) => {
+      if (!isDragging.current) return;
+      const clientY = ev.touches ? ev.touches[0].clientY : ev.clientY;
+      const vh = (clientY / window.innerHeight) * 100;
+      setTopHeightVh(Math.min(85, Math.max(20, vh)));
+    };
+    const onUp = () => {
+      isDragging.current = false;
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup', onUp);
+      window.removeEventListener('touchmove', onMove);
+      window.removeEventListener('touchend', onUp);
+    };
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+    window.addEventListener('touchmove', onMove, { passive: false });
+    window.addEventListener('touchend', onUp);
+  };
 
   // Console API: setDemoMode(true/false)
   useEffect(() => {
@@ -118,8 +142,8 @@ export default function App() {
     // h-[100dvh] fills the viewport on both desktop and mobile
     <div className="h-[100dvh] bg-gray-950 text-white flex flex-col overflow-hidden">
 
-      {/* Top section — flex column capped at 4/5 viewport; video shrinks to fit */}
-      <div className="relative z-10 shrink min-h-0 max-h-[80dvh] flex flex-col overflow-visible">
+      {/* Top section — height controlled by drag divider */}
+      <div className="relative z-10 flex flex-col overflow-visible shrink-0" style={{ height: `${topHeightVh}dvh` }}>
 
         {/* ① Date navigator + timezone selector */}
         <div className="flex items-center gap-2 pr-2">
@@ -179,8 +203,8 @@ export default function App() {
           )}
         </div>
 
-        {/* ② Video player — explicit stable height, shrinks on tiny screens */}
-        <div className="h-[45dvh] shrink overflow-hidden">
+        {/* ② Video player — grows to fill remaining space in top section */}
+        <div className="flex-1 min-h-0 overflow-hidden">
           <VideoPlayer
             clips={clips}
             currentRealSec={currentRealSec}
@@ -219,8 +243,18 @@ export default function App() {
 
       </div>
 
+      {/* Drag divider */}
+      <div
+        onMouseDown={handleDividerMouseDown}
+        onTouchStart={handleDividerMouseDown}
+        className="relative z-20 h-2 bg-gray-800 hover:bg-indigo-500 cursor-row-resize flex items-center justify-center shrink-0 transition-colors group"
+        title="Drag to resize"
+      >
+        <div className="w-10 h-1 rounded-full bg-gray-600 group-hover:bg-indigo-300 transition-colors" />
+      </div>
+
       {/* ⑤ Bottom panel — Clip List | Speed Distribution | Trip Stats | Route Map */}
-      <div className="relative z-0 flex-1 min-h-[20dvh] flex flex-col sm:flex-row overflow-hidden border-t border-gray-800">
+      <div className="relative z-0 flex-1 min-h-0 flex flex-col sm:flex-row overflow-hidden border-t border-gray-800">
         <div className="h-40 sm:h-auto sm:w-[22%] border-b sm:border-b-0 sm:border-r border-gray-800 flex-shrink-0 overflow-hidden">
           <ClipList
             clips={clips}

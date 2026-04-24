@@ -10,7 +10,7 @@ const BIN_WIDTH = 10; // km/h
 function buildBins(points) {
   const moving = points.filter((p) => p.speed_kmh > 2);
   if (moving.length < 2) return { bins: [], total: 0 };
-  const maxSpeed = Math.max(...moving.map((p) => p.speed_kmh));
+  const maxSpeed = moving.reduce((m, p) => (p.speed_kmh > m ? p.speed_kmh : m), 0);
   const NUM_BINS = Math.ceil(maxSpeed / BIN_WIDTH) + 1;
   const bins = Array.from({ length: NUM_BINS }, (_, i) => ({
     x: i * BIN_WIDTH,
@@ -84,7 +84,7 @@ export default function SpeedDistribution({ gpsData, allGpsData = [] }) {
       <p className="text-xs text-gray-500 px-4 py-2 font-mono uppercase tracking-wider flex-shrink-0">
         Speed Distribution (Moving Only, &gt;2 km/h)
       </p>
-      <div className="flex-1 min-h-0">
+      <div className="flex-1 min-h-0 outline-none">
         <ResponsiveContainer width="100%" height="100%">
           <BarChart data={chartData} margin={{ top: 4, right: 8, bottom: 20, left: 0 }} barCategoryGap="20%" barGap={2}>
             <CartesianGrid strokeDasharray="3 3" stroke="#374151" vertical={false} />

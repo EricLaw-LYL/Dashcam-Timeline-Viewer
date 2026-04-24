@@ -7,7 +7,7 @@ function computeStats(gpsData) {
 
   const totalDistKm = moving.reduce((sum, p) => sum + p.speed_kmh / 3600, 0);
   const avgSpeed = moving.reduce((sum, p) => sum + p.speed_kmh, 0) / moving.length;
-  const maxSpeed = Math.max(...moving.map((p) => p.speed_kmh));
+  const maxSpeed = moving.reduce((m, p) => (p.speed_kmh > m ? p.speed_kmh : m), 0);
 
   return { totalDistKm, avgSpeed, maxSpeed };
 }

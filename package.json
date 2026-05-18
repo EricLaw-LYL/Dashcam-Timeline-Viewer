@@ -9,6 +9,7 @@
     "server": "node server/index.js",
     "generate-sprites": "node server/scripts/generate-sprites.js",
     "precompute-sprites": "node server/scripts/spriteWorker.js",
+    "test": "node server/manifest_mapping.test.js",
     "build": "vite build",
     "lint": "eslint .",
     "preview": "vite preview"

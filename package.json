@@ -7,6 +7,8 @@
     "dev": "concurrently \"vite\" \"node server/index.js\"",
     "dev:host": "concurrently \"vite --host\" \"node server/index.js\"",
     "server": "node server/index.js",
+    "generate-sprites": "node server/scripts/generate-sprites.js",
+    "precompute-sprites": "node server/scripts/spriteWorker.js",
     "build": "vite build",
     "lint": "eslint .",
     "preview": "vite preview"

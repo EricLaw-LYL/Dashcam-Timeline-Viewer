@@ -235,6 +235,7 @@ export default function App() {
         <Timeline
           clips={clips}
           currentRealSec={currentRealSec}
+          selectedDate={selectedDate}
           onSeek={(sec) => {
             setCurrentRealSec(sec);
             setPlaying(true);

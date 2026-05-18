@@ -1,4 +1,4 @@
-import { useRef, useEffect, useCallback } from 'react';
+import { useRef, useEffect, useCallback, useState } from 'react';
 import { findClipAtTime, toVideoTime, toRealSec, getNextClip } from '../hooks/useVideoSync';
 
 function VideoPanel({ label, children }) {
@@ -53,6 +53,10 @@ export default function VideoPlayer({
   const backClip = findClipAtTime(backClips, 'B', currentRealSec);
   const activeBackClip = frontClip?.isLapse ? null : backClip;
 
+  // Local src state so we only point the <video> at a proxy when it's ready
+  const [frontSrc, setFrontSrc] = useState(null);
+  const [backSrc, setBackSrc] = useState(null);
+
   useEffect(() => { playingRef.current = playing; }, [playing]);
   useEffect(() => { activeBackClipRef.current = activeBackClip; }, [activeBackClip]);
 
@@ -68,6 +72,99 @@ export default function VideoPlayer({
     frontRef.current?.play().catch(() => {});
     if (activeBackClipRef.current) backRef.current?.play().catch(() => {});
   }, []);
+
+  // Manage proxy-aware src for front clip
+  useEffect(() => {
+    let cancelled = false;
+    let pollTimer = null;
+    if (!frontClip) { setFrontSrc(null); return; }
+    const filePath = new URL(frontClip.videoUrl, window.location.origin).searchParams.get('p');
+    const statusUrl = `/api/preview-proxy/status?p=${encodeURIComponent(filePath)}`;
+    const proxyUrl = `/api/preview-proxy?p=${encodeURIComponent(filePath)}`;
+
+    async function init() {
+      try {
+        const r = await fetch(statusUrl);
+        if (r.ok) {
+          const js = await r.json();
+          if (js.status === 'ready') {
+            if (!cancelled) setFrontSrc(proxyUrl);
+            if (playingRef.current) attemptSyncPlay();
+            return;
+          }
+        }
+      } catch (err) {
+        // ignore
+      }
+      // fallback to original video and enqueue generation
+      if (!cancelled) setFrontSrc(frontClip.videoUrl);
+      fetch(proxyUrl).catch(() => {});
+
+      const deadline = Date.now() + 30000; // poll up to 30s
+      pollTimer = setInterval(async () => {
+        if (cancelled) return;
+        if (Date.now() > deadline) { clearInterval(pollTimer); pollTimer = null; return; }
+        try {
+          const r2 = await fetch(statusUrl);
+          if (r2.ok) {
+            const js2 = await r2.json();
+            if (js2.status === 'ready') {
+              if (!cancelled) setFrontSrc(proxyUrl);
+              if (playingRef.current) attemptSyncPlay();
+              clearInterval(pollTimer); pollTimer = null;
+            }
+          }
+        } catch (e) {}
+      }, 2000);
+    }
+
+    init();
+    return () => { cancelled = true; if (pollTimer) clearInterval(pollTimer); };
+  }, [frontClip, attemptSyncPlay]);
+
+  // Manage proxy-aware src for back clip (similar to front)
+  useEffect(() => {
+    let cancelled = false;
+    let pollTimer = null;
+    if (!activeBackClip) { setBackSrc(null); return; }
+    const filePath = new URL(activeBackClip.videoUrl, window.location.origin).searchParams.get('p');
+    const statusUrl = `/api/preview-proxy/status?p=${encodeURIComponent(filePath)}`;
+    const proxyUrl = `/api/preview-proxy?p=${encodeURIComponent(filePath)}`;
+
+    async function init() {
+      try {
+        const r = await fetch(statusUrl);
+        if (r.ok) {
+          const js = await r.json();
+          if (js.status === 'ready') {
+            if (!cancelled) setBackSrc(proxyUrl);
+            return;
+          }
+        }
+      } catch (err) {}
+      if (!cancelled) setBackSrc(activeBackClip.videoUrl);
+      fetch(proxyUrl).catch(() => {});
+
+      const deadline = Date.now() + 30000;
+      pollTimer = setInterval(async () => {
+        if (cancelled) return;
+        if (Date.now() > deadline) { clearInterval(pollTimer); pollTimer = null; return; }
+        try {
+          const r2 = await fetch(statusUrl);
+          if (r2.ok) {
+            const js2 = await r2.json();
+            if (js2.status === 'ready') {
+              if (!cancelled) setBackSrc(proxyUrl);
+              clearInterval(pollTimer); pollTimer = null;
+            }
+          }
+        } catch (e) {}
+      }, 2000);
+    }
+
+    init();
+    return () => { cancelled = true; if (pollTimer) clearInterval(pollTimer); };
+  }, [activeBackClip]);
 
   // Seek when currentRealSec changes externally (within same clip)
   useEffect(() => {
@@ -154,12 +251,19 @@ export default function VideoPlayer({
         {frontClip ? (
           <video
             ref={frontRef}
-            key={frontClip.filename}
-            src={frontClip.videoUrl}
+            key={`${frontClip.filename}-${frontSrc ? 'proxy' : 'orig'}`}
+            src={frontSrc || frontClip.videoUrl}
             className="w-full h-full object-contain"
             onLoadedMetadata={handleFrontLoaded}
             onTimeUpdate={handleFrontTimeUpdate}
             onEnded={handleFrontEnded}
+            onError={() => {
+              // If proxy errored or wasn't usable, fallback to original source
+              if (frontRef.current && frontRef.current.src !== frontClip.videoUrl) {
+                try { frontRef.current.src = frontClip.videoUrl; } catch (err) {}
+                setFrontSrc(frontClip.videoUrl);
+              }
+            }}
             playsInline
           />
         ) : (
@@ -171,10 +275,16 @@ export default function VideoPlayer({
         {activeBackClip ? (
           <video
             ref={backRef}
-            key={activeBackClip.filename}
-            src={activeBackClip.videoUrl}
+            key={`${activeBackClip.filename}-${backSrc ? 'proxy' : 'orig'}`}
+            src={backSrc || activeBackClip.videoUrl}
             className="w-full h-full object-contain"
             onLoadedMetadata={handleBackLoaded}
+            onError={() => {
+              if (backRef.current && backRef.current.src !== activeBackClip.videoUrl) {
+                try { backRef.current.src = activeBackClip.videoUrl; } catch (e) {}
+                setBackSrc(activeBackClip.videoUrl);
+              }
+            }}
             playsInline
             muted
           />
